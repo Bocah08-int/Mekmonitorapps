@@ -1,0 +1,900 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Web App Monitoring Pekerjaan Astra Daihatsu (PWA)</title>
+    <!-- Tautkan ke Web App Manifest (PWA Komponen 1) -->
+    <link rel="manifest" href="./manifest.json">
+    <!-- Meta tag Apple (Optional untuk iOS) -->
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black">
+    <meta name="apple-mobile-web-app-title" content="Job Monitor">
+
+    <!-- Memuat Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Memuat Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        /* Menggunakan font Inter sebagai standar */
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@100..900&display=swap');
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f4f7f9;
+        }
+        /* Style untuk modal kamera agar terlihat penuh pada perangkat mobile */
+        #cameraModal .modal-content {
+            max-width: 100vw;
+            max-height: 100vh;
+            width: 100%;
+            height: 100%;
+            padding: 0;
+            border-radius: 0;
+        }
+        #cameraVideo {
+            width: 100%;
+            height: auto;
+            max-height: 70vh;
+            background-color: #000;
+            display: block;
+        }
+        #cameraCanvas {
+            display: none; /* Kanvas disembunyikan */
+        }
+        /* Scrollbar kustom */
+        #taskList {
+            max-height: 60vh;
+            overflow-y: auto;
+        }
+        #taskList::-webkit-scrollbar {
+            width: 8px;
+        }
+        #taskList::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 10px;
+        }
+
+        /* Style Notifikasi */
+        #notificationContainer {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            z-index: 100;
+            max-width: 90%;
+            width: 350px;
+        }
+        .toast-notification {
+            opacity: 0;
+            transform: translateX(100%);
+            transition: all 0.5s ease-in-out;
+        }
+        .toast-notification.show {
+            opacity: 1;
+            transform: translateX(0);
+        }
+    </style>
+</head>
+<body class="p-4 md:p-8 min-h-screen">
+
+    <div class="max-w-3xl mx-auto">
+        <header class="text-center mb-8">
+            <h1 class="text-3xl font-extrabold text-gray-900 mb-2">Web App Monitoring Pekerjaan (Kolaboratif)</h1>
+            <p class="text-gray-500">Semua pengguna yang mengakses aplikasi ini dapat melihat dan menambahkan tugas.</p>
+            <div id="userIdDisplay" class="mt-2 text-xs text-gray-400">Loading user info...</div>
+        </header>
+
+        <!-- Form Tambah Pekerjaan -->
+        <div class="bg-white p-6 rounded-xl shadow-2xl mb-8">
+            <h2 class="text-xl font-bold mb-4 text-gray-700">Tambah Pekerjaan Baru</h2>
+            <form id="addJobForm" class="space-y-4">
+                
+                <!-- JENIS PEKERJAAN (Dropdown Baru) -->
+                <div>
+                    <label for="jobType" class="block text-sm font-medium text-gray-600 mb-1">Jenis Pekerjaan (Wajib)</label>
+                    <select id="jobType" required
+                            class="w-full p-3 border border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500 transition duration-150 appearance-none bg-white">
+                        <option value="" disabled selected>Pilih Jenis Layanan</option>
+                        <option value="SERVICE BERKALA">SERVICE BERKALA</option>
+                        <option value="GENERAL REPAIR">GENERAL REPAIR</option>
+                        <option value="GANTI OLI MESIN">GANTI OLI MESIN</option>
+                        <option value="OPL">OPL (Pekerjaan Lain)</option>
+                    </select>
+                </div>
+                
+                <!-- DETAIL PEKERJAAN TAMBAHAN (Input Teks Baru) -->
+                <div>
+                    <label for="jobDetails" class="block text-sm font-medium text-gray-600 mb-1">Detail Tugas Tambahan (Opsional)</label>
+                    <input type="text" id="jobDetails" placeholder="Contoh: Filter AC, Tune Up, Perbaikan Rem"
+                           class="w-full p-3 border border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500 transition duration-150">
+                </div>
+                
+                <!-- NO PLAT POLISI -->
+                <div>
+                    <label for="licensePlate" class="block text-sm font-medium text-gray-600 mb-1">No. Plat Polisi</label>
+                    <input type="text" id="licensePlate" required placeholder="Contoh: B 1234 XYZ"
+                           class="w-full p-3 border border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500 transition duration-150 uppercase">
+                </div>
+
+                <!-- TIPE KENDARAAN (Dropdown) -->
+                <div>
+                    <label for="vehicleType" class="block text-sm font-medium text-gray-600 mb-1">Tipe Kendaraan</label>
+                    <select id="vehicleType" required
+                            class="w-full p-3 border border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500 transition duration-150 appearance-none bg-white">
+                        <option value="" disabled selected>Pilih Tipe Kendaraan</option>
+                        <option value="AYLA">AYLA</option>
+                        <option value="SIGRA">SIGRA</option>
+                        <option value="GRANDMAX">GRANDMAX (MPV/Minibus)</option>
+                        <option value="TERIOS">TERIOS</option>
+                        <option value="XENIA">XENIA</option>
+                        <option value="ROCKY">ROCKY</option>
+                        <option value="GRANDMAX PICK UP">GRANDMAX PICK UP</option>
+                    </select>
+                </div>
+
+                <div>
+                    <label for="jobPIC" class="block text-sm font-medium text-gray-600 mb-1">Penanggung Jawab (PIC)</label>
+                    <input type="text" id="jobPIC" required placeholder="Contoh: Teknisi A"
+                           class="w-full p-3 border border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500 transition duration-150">
+                </div>
+                
+                <!-- Kontrol Foto -->
+                <div class="pt-2 border-t border-gray-100">
+                    <label class="block text-sm font-medium text-gray-600 mb-1">Bukti Foto (Opsional)</label>
+                    <div id="photoStatus" class="flex flex-wrap items-center space-x-2 p-2 rounded-lg bg-gray-50 border border-gray-200">
+                        <i data-lucide="image-off" class="w-5 h-5 text-gray-400" id="photoIcon"></i>
+                        <span id="photoText" class="text-sm text-gray-600 flex-1">Tidak ada foto terlampir.</span>
+                        <button type="button" id="openCameraButton"
+                                class="px-3 py-1 bg-purple-600 text-white text-sm rounded-lg hover:bg-purple-700 transition duration-200 font-medium whitespace-nowrap">
+                            Ambil Foto
+                        </button>
+                        <button type="button" id="clearPhotoButton"
+                                class="p-1 bg-red-100 text-red-600 rounded-lg hover:bg-red-200 transition duration-200 hidden" title="Hapus Foto">
+                            <i data-lucide="x" class="w-5 h-5"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <button type="submit" id="addButton"
+                        class="w-full bg-blue-600 text-white p-3 rounded-lg font-semibold hover:bg-blue-700 transition duration-200 shadow-md">
+                    <i data-lucide="plus" class="inline-block w-5 h-5 mr-1"></i>
+                    Tambahkan Tugas
+                </button>
+            </form>
+        </div>
+
+        <!-- Daftar Pekerjaan -->
+        <div class="bg-white p-6 rounded-xl shadow-2xl">
+            <h2 class="text-xl font-bold mb-4 text-gray-700">Daftar Pekerjaan (<span id="jobCount">0</span>)</h2>
+            <div id="taskList" class="space-y-4">
+                <!-- Pekerjaan akan dimuat di sini oleh JavaScript -->
+                <p id="loadingIndicator" class="text-center text-gray-500 p-4">Memuat data...</p>
+            </div>
+            <p id="emptyMessage" class="text-center text-gray-500 p-4 hidden">Tidak ada pekerjaan yang terdaftar.</p>
+        </div>
+
+        <!-- Modal Kustom (Alert/Confirm) -->
+        <div id="customModal" class="fixed inset-0 bg-gray-600 bg-opacity-50 hidden items-center justify-center p-4 z-50">
+            <div class="bg-white p-6 rounded-xl shadow-2xl w-full max-w-sm">
+                <h3 class="text-lg font-bold mb-3" id="modalTitle"></h3>
+                <p class="mb-4" id="modalMessage"></p>
+                <div class="flex justify-end space-x-2" id="modalActions"></div>
+            </div>
+        </div>
+
+        <!-- Modal Kamera -->
+        <div id="cameraModal" class="fixed inset-0 bg-gray-900 hidden flex-col items-center justify-center z-50">
+            <div class="modal-content flex flex-col items-center justify-center p-4">
+                <h3 class="text-white text-xl font-bold mb-4">Ambil Foto Bukti</h3>
+                <video id="cameraVideo" autoplay playsinline class="rounded-lg shadow-xl mb-4"></video>
+                <canvas id="cameraCanvas" width="640" height="480"></canvas>
+                <div class="flex space-x-4">
+                    <button id="captureButton" class="p-3 bg-red-500 text-white rounded-full hover:bg-red-600 transition duration-150 shadow-lg" title="Ambil Foto">
+                        <i data-lucide="camera" class="w-8 h-8"></i>
+                    </button>
+                    <button id="closeCameraButton" class="p-3 bg-gray-500 text-white rounded-full hover:bg-gray-600 transition duration-150 shadow-lg" title="Batalkan">
+                        <i data-lucide="x" class="w-8 h-8"></i>
+                    </button>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Modal Penampil Gambar (Viewer) -->
+        <div id="imageViewerModal" class="fixed inset-0 bg-black bg-opacity-90 hidden items-center justify-center p-4 z-50" onclick="this.classList.add('hidden')">
+            <div class="max-w-full max-h-full p-4" onclick="event.stopPropagation()">
+                <img id="viewerImage" src="" alt="Bukti Foto Pekerjaan" class="max-w-full max-h-[90vh] object-contain rounded-lg shadow-2xl">
+                <button class="absolute top-4 right-4 p-2 bg-white/20 text-white rounded-full hover:bg-white/40 transition duration-150" onclick="document.getElementById('imageViewerModal').classList.add('hidden')">
+                    <i data-lucide="x" class="w-8 h-8"></i>
+                </button>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- Container Notifikasi -->
+    <div id="notificationContainer">
+        <!-- Notifikasi akan ditambahkan di sini -->
+    </div>
+
+    <!-- Script Firebase dan Logika Aplikasi -->
+    <script type="module">
+        // Import modul Firebase yang diperlukan
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, collection, onSnapshot, query, addDoc, updateDoc, deleteDoc, setLogLevel } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // ====================================================================================
+        // PENTING: GANTI URL DI BAWAH INI dengan URL Aplikasi Web Google Apps Script Anda
+        // ====================================================================================
+        const GOOGLE_SHEET_WEB_APP_URL = 'YOUR_APPS_SCRIPT_WEB_APP_URL'; 
+        // ====================================================================================
+
+        // Setel tingkat log ke Debug
+        setLogLevel('Debug');
+
+        let app, db, auth, userId = null;
+        let isAuthReady = false;
+        let capturedImageDataUrl = null; 
+        let mediaStream = null; 
+        let currentJobs = []; // Array untuk menyimpan pekerjaan saat ini
+
+        // Variabel untuk melacak notifikasi (agar tidak berulang)
+        const notifiedJobs = new Set();
+        // BATAS WAKTU (THRESHOLD) STANDAR: 1 jam (60 * 60 * 1000 ms)
+        const TIME_THRESHOLD_MS = 60 * 60 * 1000; 
+        // Interval cek notifikasi standar: 5 menit (300000ms)
+        const NOTIFICATION_CHECK_INTERVAL = 300000;
+
+        // Mendapatkan variabel global dari Canvas
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+        const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : {};
+        const initialAuthToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
+
+        // Elemen DOM
+        const taskList = document.getElementById('taskList');
+        const jobCount = document.getElementById('jobCount');
+        const emptyMessage = document.getElementById('emptyMessage');
+        const loadingIndicator = document.getElementById('loadingIndicator');
+        const userIdDisplay = document.getElementById('userIdDisplay');
+        const addJobForm = document.getElementById('addJobForm');
+        const modal = document.getElementById('customModal');
+        const notificationContainer = document.getElementById('notificationContainer'); 
+
+        // Elemen Kamera
+        const cameraModal = document.getElementById('cameraModal');
+        const cameraVideo = document.getElementById('cameraVideo');
+        const cameraCanvas = document.getElementById('cameraCanvas');
+        const captureButton = document.getElementById('captureButton');
+        const closeCameraButton = document.getElementById('closeCameraButton');
+        const openCameraButton = document.getElementById('openCameraButton');
+        const photoText = document.getElementById('photoText');
+        const photoIcon = document.getElementById('photoIcon');
+        const clearPhotoButton = document.getElementById('clearPhotoButton');
+
+        // Elemen Image Viewer
+        const imageViewerModal = document.getElementById('imageViewerModal');
+        const viewerImage = document.getElementById('viewerImage');
+
+
+        // Fungsi inisialisasi Firebase dan Autentikasi
+        async function initializeFirebase() {
+            try {
+                // Inisialisasi Firebase App, Firestore, dan Auth
+                app = initializeApp(firebaseConfig);
+                db = getFirestore(app);
+                auth = getAuth(app);
+
+                // Autentikasi Pengguna
+                onAuthStateChanged(auth, async (user) => {
+                    if (user) {
+                        userId = user.uid;
+                    } else {
+                        // Jika token tersedia, gunakan custom token; jika tidak, masuk secara anonim
+                        if (initialAuthToken) {
+                            await signInWithCustomToken(auth, initialAuthToken);
+                            userId = auth.currentUser.uid;
+                        } else {
+                            const anonUser = await signInAnonymously(auth);
+                            userId = anonUser.user.uid;
+                        }
+                    }
+
+                    if (userId) {
+                        // Tampilkan ID Pengguna di UI
+                        userIdDisplay.innerHTML = `Anda berpartisipasi sebagai ID: <span class="font-mono text-xs p-1 bg-gray-100 rounded">${userId}</span>. Data ini dibagikan secara publik.`;
+                        isAuthReady = true;
+                        setupRealtimeListener();
+                        // Interval cek notifikasi standar: 5 menit (300000ms)
+                        setInterval(checkJobNotifications, NOTIFICATION_CHECK_INTERVAL); 
+                    }
+                });
+
+            } catch (error) {
+                console.error("Error initializing Firebase or during authentication:", error);
+                loadingIndicator.textContent = "Gagal memuat. Periksa konsol untuk detail error.";
+            }
+        }
+
+        // --- PWA: Mendaftarkan Service Worker (Komponen 3) ---
+        // Catatan: Bagian ini dikomentari karena sering gagal di lingkungan sandbox (seperti editor ini)
+        // karena pembatasan protokol. Aktifkan kembali saat di-deploy ke hosting HTTPS.
+        /*
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register('./service-worker.js')
+                    .then(registration => {
+                        console.log('ServiceWorker terdaftar berhasil:', registration.scope);
+                    })
+                    .catch(error => {
+                        console.error('Pendaftaran ServiceWorker gagal:', error);
+                    });
+            });
+        }
+        */
+        // ----------------------------------------
+
+
+        // --- Logika Modal Kustom (Menggantikan alert/confirm) ---
+
+        function showCustomModal(title, message, onConfirm = null) {
+            const modalTitle = document.getElementById('modalTitle');
+            const modalMessage = document.getElementById('modalMessage');
+            const modalActions = document.getElementById('modalActions');
+            
+            modalTitle.textContent = title;
+            modalMessage.textContent = message;
+            modalActions.innerHTML = '';
+            
+            const closeBtn = document.createElement('button');
+            closeBtn.className = 'px-4 py-2 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300 transition duration-150 font-medium';
+            closeBtn.textContent = 'Tutup';
+            closeBtn.onclick = () => modal.classList.add('hidden');
+            modalActions.appendChild(closeBtn);
+
+            if (onConfirm) {
+                const confirmBtn = document.createElement('button');
+                confirmBtn.className = 'px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition duration-150 font-medium';
+                confirmBtn.textContent = 'Hapus';
+                confirmBtn.onclick = () => {
+                    onConfirm();
+                    modal.classList.add('hidden');
+                };
+                modalActions.appendChild(confirmBtn);
+            }
+
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        // --- Logika Notifikasi (TOAST POP UP) ---
+
+        function showToastNotification(title, message, duration = 5000) {
+            const toast = document.createElement('div');
+            toast.className = 'toast-notification mt-2 p-4 bg-yellow-500 text-white rounded-xl shadow-xl flex items-start space-x-3';
+            toast.innerHTML = `
+                <i data-lucide="clock" class="w-6 h-6 flex-shrink-0"></i>
+                <div class="flex-1">
+                    <p class="font-bold">${title}</p>
+                    <p class="text-sm">${message}</p>
+                </div>
+            `;
+            notificationContainer.prepend(toast);
+            lucide.createIcons();
+
+            // Tampilkan toast
+            setTimeout(() => {
+                toast.classList.add('show');
+            }, 10);
+
+            // Sembunyikan dan hapus toast
+            setTimeout(() => {
+                toast.classList.remove('show');
+                toast.addEventListener('transitionend', () => toast.remove());
+            }, duration);
+        }
+
+        function checkJobNotifications() {
+            const now = new Date().getTime();
+            currentJobs.forEach(job => {
+                // Hanya cek pekerjaan yang 'In Progress' dan memiliki waktu mulai
+                if (job.status === 'In Progress' && job.startTime) {
+                    const elapsed = now - job.startTime;
+                    
+                    // Cek jika sudah lebih dari 1 jam (TIME_THRESHOLD_MS) dan belum dinotifikasi
+                    if (elapsed >= TIME_THRESHOLD_MS && !notifiedJobs.has(job.id)) {
+                        showToastNotification(
+                            'Peringatan Waktu',
+                            `Pekerjaan "${job.description}" (${job.pic}) telah berlangsung selama 1 jam. Mohon perbarui statusnya!`
+                        );
+                        // Tambahkan ke Set agar tidak dinotifikasi lagi
+                        notifiedJobs.add(job.id); 
+                    }
+                    
+                    // Jika status diubah atau waktu mulai hilang/terlalu baru, hapus dari Set
+                } else {
+                    if (notifiedJobs.has(job.id)) {
+                        notifiedJobs.delete(job.id);
+                    }
+                }
+            });
+        }
+        
+        // --- Logika Kamera (Tidak Berubah) ---
+
+        async function startCamera() {
+            cameraModal.classList.remove('hidden');
+            cameraModal.classList.add('flex');
+            
+            try {
+                // Coba akses kamera belakang (preferensi untuk bukti)
+                mediaStream = await navigator.mediaDevices.getUserMedia({ 
+                    video: { facingMode: 'environment' }, 
+                    audio: false 
+                });
+                
+                // Fallback jika kamera belakang tidak tersedia
+                if (!mediaStream.getVideoTracks().length) {
+                    mediaStream = await navigator.mediaDevices.getUserMedia({ 
+                        video: true, 
+                        audio: false 
+                    });
+                }
+                
+                cameraVideo.srcObject = mediaStream;
+                cameraVideo.play();
+                
+            } catch (err) {
+                console.error("Error accessing camera:", err);
+                closeCamera();
+                showCustomModal('Akses Kamera Ditolak', 'Tidak dapat mengakses kamera. Pastikan Anda memberikan izin dan perangkat Anda memiliki kamera.');
+            }
+        }
+
+        function closeCamera() {
+            if (mediaStream) {
+                mediaStream.getTracks().forEach(track => track.stop());
+                mediaStream = null;
+                cameraVideo.srcObject = null;
+            }
+            cameraModal.classList.add('hidden');
+            cameraModal.classList.remove('flex');
+        }
+
+        function capturePhoto() {
+            if (!mediaStream) return;
+
+            // Dapatkan konteks 2D untuk kanvas
+            const context = cameraCanvas.getContext('2d');
+            
+            // Atur dimensi untuk kompresi (maks 640px lebar)
+            const MAX_WIDTH = 640;
+            const ratio = cameraVideo.videoWidth / cameraVideo.videoHeight;
+            cameraCanvas.width = MAX_WIDTH;
+            cameraCanvas.height = MAX_WIDTH / ratio;
+            
+            // Gambar frame video ke kanvas
+            context.drawImage(cameraVideo, 0, 0, cameraCanvas.width, cameraCanvas.height);
+
+            // Konversi kanvas ke Base64 (JPG kualitas 70%)
+            capturedImageDataUrl = cameraCanvas.toDataURL('image/jpeg', 0.7); 
+
+            // Perbarui status UI
+            photoText.textContent = 'Foto terlampir!';
+            photoIcon.setAttribute('data-lucide', 'check-check');
+            photoIcon.classList.remove('text-gray-400');
+            photoIcon.classList.add('text-green-500');
+            clearPhotoButton.classList.remove('hidden');
+            lucide.createIcons(); 
+
+            closeCamera();
+        }
+
+        function clearCapturedPhoto() {
+            capturedImageDataUrl = null;
+            photoText.textContent = 'Tidak ada foto terlampir.';
+            photoIcon.setAttribute('data-lucide', 'image-off');
+            photoIcon.classList.remove('text-green-500');
+            photoIcon.classList.add('text-gray-400');
+            clearPhotoButton.classList.add('hidden');
+            lucide.createIcons();
+        }
+
+
+        // --- Logika Firestore & Google Sheet ---
+
+        function getJobCollectionRef() {
+            if (!db || !userId) {
+                throw new Error("Firestore atau User ID belum siap.");
+            }
+            // ************ PERUBAHAN UTAMA UNTUK KOLABORASI ************
+            // Path: /artifacts/{appId}/public/data/jobs
+            return collection(db, `artifacts/${appId}/public/data/jobs`);
+            // **********************************************************
+        }
+
+        function setupRealtimeListener() {
+            if (!isAuthReady) return;
+
+            try {
+                const jobsQuery = query(getJobCollectionRef());
+
+                // Ambil data real-time
+                onSnapshot(jobsQuery, (snapshot) => {
+                    taskList.innerHTML = ''; 
+                    currentJobs = []; // Reset pekerjaan saat ini
+
+                    snapshot.forEach(doc => {
+                        currentJobs.push({ id: doc.id, ...doc.data() });
+                    });
+
+                    jobCount.textContent = currentJobs.length;
+                    loadingIndicator.classList.add('hidden');
+
+                    if (currentJobs.length === 0) {
+                        emptyMessage.classList.remove('hidden');
+                    } else {
+                        emptyMessage.classList.add('hidden');
+                        // Urutkan berdasarkan status: To Do, In Progress, Completed
+                        currentJobs.sort((a, b) => {
+                            const statusOrder = { 'To Do': 1, 'In Progress': 2, 'Completed': 3 };
+                            return statusOrder[a.status] - statusOrder[b.status];
+                        });
+                        currentJobs.forEach(renderJobItem);
+                        lucide.createIcons();
+                    }
+                    // Cek notifikasi segera setelah data dimuat
+                    checkJobNotifications();
+                }, (error) => {
+                    console.error("Error in onSnapshot listener:", error);
+                    loadingIndicator.textContent = "Gagal mengambil data pekerjaan.";
+                });
+
+            } catch (error) {
+                console.error("Error setting up Realtime Listener:", error);
+            }
+        }
+        
+        // Fungsi untuk mengirim data ke Google Sheet
+        async function sendToGoogleSheet(jobData) {
+            if (GOOGLE_SHEET_WEB_APP_URL === 'YOUR_APPS_SCRIPT_WEB_APP_URL') {
+                console.warn("Peringatan: GOOGLE_SHEET_WEB_APP_URL belum dikonfigurasi. Data tidak dikirim ke Google Sheet.");
+                return;
+            }
+
+            // Implementasi Backoff Eksponensial untuk API call
+            const MAX_RETRIES = 5;
+            let attempt = 0;
+            
+            while (attempt < MAX_RETRIES) {
+                try {
+                    const response = await fetch(GOOGLE_SHEET_WEB_APP_URL, {
+                        method: 'POST',
+                        mode: 'cors', // Penting untuk Apps Script
+                        headers: {
+                            'Content-Type': 'application/json'
+                        },
+                        body: JSON.stringify(jobData)
+                    });
+
+                    const result = await response.json();
+                    if (result.result === 'success') {
+                        console.log('Data berhasil dikirim ke Google Sheet:', result.message);
+                        return; // Keluar dari loop jika berhasil
+                    } else {
+                        throw new Error(`GS Error: ${result.message}`);
+                    }
+                } catch (error) {
+                    attempt++;
+                    if (attempt >= MAX_RETRIES) {
+                        console.error('Gagal mengirim data ke Google Sheet setelah beberapa kali coba:', error);
+                        break;
+                    }
+                    const delay = Math.pow(2, attempt) * 1000;
+                    await new Promise(resolve => setTimeout(resolve, delay));
+                }
+            }
+        }
+
+        // Mengupdate fungsi addJob
+        async function addJob(description, pic, imageDataUrl, licensePlate, vehicleType) {
+            if (!userId) {
+                 showCustomModal('Error', 'Sesi pengguna belum siap. Coba muat ulang.');
+                 return;
+            }
+            try {
+                // 1. Siapkan data untuk Firestore
+                const newJobData = {
+                    description: description,
+                    pic: pic,
+                    imageDataUrl: imageDataUrl || null,
+                    licensePlate: licensePlate.toUpperCase(),
+                    vehicleType: vehicleType,
+                    status: 'To Do',
+                    startTime: null, 
+                    createdAt: new Date().getTime(),
+                    creatorId: userId, // Tambahkan ID Pembuat
+                };
+                
+                // 2. Tambahkan ke Firestore
+                const docRef = await addDoc(getJobCollectionRef(), newJobData);
+                
+                // 3. Siapkan data untuk Google Sheet (termasuk ID Firestore)
+                const sheetData = {
+                    id: docRef.id,
+                    description: description,
+                    licensePlate: licensePlate.toUpperCase(),
+                    vehicleType: vehicleType,
+                    pic: pic,
+                    status: 'To Do' // Status awal
+                };
+                
+                // 4. Kirim ke Google Sheet (non-blocking)
+                sendToGoogleSheet(sheetData);
+
+                // 5. Bersihkan form dan state foto setelah berhasil
+                document.getElementById('jobType').value = ''; // Mengubah ini
+                document.getElementById('jobDetails').value = ''; // Menambah ini
+                document.getElementById('licensePlate').value = ''; 
+                document.getElementById('vehicleType').value = ''; 
+                document.getElementById('jobPIC').value = '';
+                clearCapturedPhoto(); 
+
+            } catch (e) {
+                console.error("Error adding document: ", e);
+                showCustomModal('Error', 'Gagal menambahkan pekerjaan: ' + e.message);
+            }
+        }
+
+        async function updateJobStatus(id, newStatus, currentJob) {
+            try {
+                // Ambil referensi dokumen dari koleksi publik
+                const jobRef = doc(db, `artifacts/${appId}/public/data/jobs`, id);
+                let updateData = { status: newStatus };
+
+                // LOGIKA WAKTU MULAI
+                if (newStatus === 'In Progress' && !currentJob.startTime) {
+                    // Atur waktu mulai hanya jika status diubah ke 'In Progress' DAN belum ada waktu mulai
+                    updateData.startTime = new Date().getTime();
+                } else if (newStatus !== 'In Progress') {
+                    // Hapus notifikasi dan waktu mulai jika tidak 'In Progress'
+                    if (notifiedJobs.has(id)) {
+                        notifiedJobs.delete(id);
+                    }
+                    updateData.startTime = null;
+                }
+                
+                await updateDoc(jobRef, updateData);
+
+            } catch (e) {
+                console.error("Error updating document: ", e);
+                showCustomModal('Error', 'Gagal memperbarui status: ' + e.message);
+            }
+        }
+
+        async function deleteJob(id) {
+            try {
+                // Ambil referensi dokumen dari koleksi publik
+                const jobRef = doc(db, `artifacts/${appId}/public/data/jobs`, id);
+                await deleteDoc(jobRef);
+                // Hapus dari daftar notifikasi jika ada
+                notifiedJobs.delete(id);
+            } catch (e) {
+                console.error("Error deleting document: ", e);
+                showCustomModal('Error', 'Gagal menghapus pekerjaan: ' + e.message);
+            }
+        }
+        
+        // Fungsi pembantu untuk memformat waktu (HH:MM)
+        function formatTime(timestamp) {
+            if (!timestamp) return 'N/A';
+            const date = new Date(timestamp);
+            return date.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', hour12: false });
+        }
+        
+        // Fungsi pembantu untuk menghitung dan memformat durasi
+        function getElapsedTime(startTime) {
+            if (!startTime) return '';
+            const now = new Date().getTime();
+            const elapsed = now - startTime;
+            
+            // Konversi milidetik ke jam dan menit
+            const ONE_HOUR_MS = 60 * 60 * 1000;
+            const hours = Math.floor(elapsed / ONE_HOUR_MS);
+            const minutes = Math.floor((elapsed % ONE_HOUR_MS) / (60 * 1000));
+            
+            let timeStr = '';
+            if (hours > 0) {
+                timeStr += `${hours}j `;
+            }
+            timeStr += `${minutes}m`;
+            
+            return timeStr.trim();
+        }
+
+
+        // Fungsi untuk merender satu item pekerjaan ke DOM
+        function renderJobItem(job) {
+            const item = document.createElement('div');
+            item.className = 'job-item p-4 border border-gray-100 rounded-xl shadow-sm hover:shadow-lg transition duration-200 flex flex-col justify-between items-start space-y-3';
+            
+            // Tentukan style status
+            let statusColor = '';
+            let statusText = '';
+            let isOverdue = false;
+            
+            // Hitung Durasi (Elapsed Time) jika sedang berjalan
+            let elapsedTimeStr = '';
+            if (job.status === 'In Progress' && job.startTime) {
+                const elapsed = new Date().getTime() - job.startTime;
+                // Menggunakan threshold 1 jam (TIME_THRESHOLD_MS)
+                if (elapsed >= TIME_THRESHOLD_MS) {
+                    isOverdue = true;
+                }
+                elapsedTimeStr = getElapsedTime(job.startTime);
+            }
+
+            switch(job.status) {
+                case 'Completed':
+                    statusColor = 'bg-green-100 text-green-700 border-green-300';
+                    statusText = 'Selesai';
+                    break;
+                case 'In Progress':
+                    statusColor = isOverdue ? 'bg-red-200 text-red-800 border-red-500' : 'bg-yellow-100 text-yellow-700 border-yellow-300';
+                    statusText = isOverdue ? 'PROSES (>1 Jam)' : 'Dalam Proses';
+                    break;
+                case 'To Do':
+                default:
+                    statusColor = 'bg-red-100 text-red-700 border-red-300';
+                    statusText = 'Antrian';
+                    break;
+            }
+
+            // Bagian KONTEN (Deskripsi, Plat, Tipe, PIC, Waktu, Foto)
+            let photoElement = '';
+            if (job.imageDataUrl) {
+                photoElement = `
+                    <button data-image="${job.imageDataUrl}" class="view-photo-btn p-1 bg-purple-100 rounded-lg hover:bg-purple-200 transition duration-150 shadow-inner flex-shrink-0" title="Lihat Bukti Foto">
+                        <i data-lucide="image" class="w-5 h-5 text-purple-600"></i>
+                    </button>
+                `;
+            }
+            
+            // Mengambil data kendaraan 
+            const vehicleType = job.vehicleType || 'TIPE KOSONG';
+            const licensePlate = job.licensePlate || 'N/A';
+            
+            // Menampilkan ID pembuat (4 karakter pertama)
+            const creatorIdSnippet = job.creatorId ? job.creatorId.substring(0, 4) : 'Anon';
+
+
+            item.innerHTML = `
+                <div class="flex items-start w-full">
+                    <div class="flex-1 min-w-0 pr-4">
+                        <p class="font-bold text-gray-800 text-lg break-words">${job.description}</p>
+
+                        <!-- License Plate and Vehicle Type Display -->
+                        <div class="text-sm text-gray-600 mt-2 space-y-1">
+                            <p class="flex items-center font-semibold text-blue-800">
+                                <i data-lucide="car" class="inline-block w-4 h-4 mr-1"></i>
+                                Tipe: ${vehicleType}
+                            </p>
+                            <p class="flex items-center text-gray-700">
+                                <i data-lucide="scan" class="inline-block w-4 h-4 mr-1"></i>
+                                Plat: <span class="font-mono text-base ml-1 uppercase">${licensePlate}</span>
+                            </p>
+                        </div>
+                        <!-- End New Fields -->
+
+                        <p class="text-sm text-gray-500 truncate mt-2">
+                            <i data-lucide="user" class="inline-block w-4 h-4 mr-1"></i>
+                            PIC: ${job.pic}
+                             <!-- Penambahan ID Pembuat -->
+                            <span class="ml-3 text-xs text-gray-400 font-mono">Dibuat oleh: ${creatorIdSnippet}</span>
+                        </p>
+                        <!-- WIDGET WAKTU MULAI DAN DURASI -->
+                         <p class="text-xs text-gray-600 mt-2 flex items-center space-x-4">
+                            <span class="flex items-center">
+                                <i data-lucide="watch" class="inline-block w-4 h-4 mr-1 text-blue-500"></i>
+                                Mulai: <span class="${job.startTime ? 'font-semibold text-blue-600' : 'italic'} ml-1">${formatTime(job.startTime)}</span>
+                            </span>
+                            ${elapsedTimeStr ? 
+                                `<span class="flex items-center text-red-500 font-semibold">
+                                    <i data-lucide="clock" class="inline-block w-4 h-4 mr-1 text-red-500"></i>
+                                    Durasi: ${elapsedTimeStr}
+                                </span>` : ''}
+                        </p>
+                    </div>
+                    ${photoElement}
+                </div>
+                
+                <!-- Kontrol Status dan Aksi -->
+                <div class="w-full flex flex-col sm:flex-row justify-between items-start sm:items-center space-y-2 sm:space-y-0 sm:space-x-2 border-t pt-3 border-gray-100">
+                    <span class="px-3 py-1 text-sm font-medium rounded-full border ${statusColor} min-w-[120px] text-center">${statusText}</span>
+                    <div class="flex space-x-1">
+                        <select data-id="${job.id}" class="status-selector p-2 text-sm border border-gray-300 rounded-lg shadow-inner focus:ring-blue-500 focus:border-blue-500">
+                            <option value="To Do" ${job.status === 'To Do' ? 'selected' : ''}>Antrian</option>
+                            <option value="In Progress" ${job.status === 'In Progress' ? 'selected' : ''}>Proses</option>
+                            <option value="Completed" ${job.status === 'Completed' ? 'selected' : ''}>Selesai</option>
+                        </select>
+                        <button data-id="${job.id}" class="delete-btn p-2 bg-red-500 text-white rounded-lg hover:bg-red-600 transition duration-150 shadow-md" title="Hapus Tugas">
+                            <i data-lucide="trash-2" class="w-5 h-5"></i>
+                        </button>
+                    </div>
+                </div>
+            `;
+            
+            taskList.appendChild(item);
+
+            // Tambahkan event listener untuk Selector Status
+            item.querySelector('.status-selector').addEventListener('change', (e) => {
+                const id = e.target.getAttribute('data-id');
+                const newStatus = e.target.value;
+                // Temukan objek pekerjaan saat ini untuk memeriksa startTime
+                const jobToUpdate = currentJobs.find(j => j.id === id); 
+                updateJobStatus(id, newStatus, jobToUpdate);
+            });
+
+            // Tambahkan event listener untuk tombol Hapus
+            item.querySelector('.delete-btn').addEventListener('click', (e) => {
+                const id = e.currentTarget.getAttribute('data-id');
+                showCustomModal(
+                    'Konfirmasi Hapus',
+                    'Apakah Anda yakin ingin menghapus pekerjaan ini?',
+                    () => deleteJob(id)
+                );
+            });
+            
+            // Tambahkan event listener untuk tombol Lihat Foto
+            const viewPhotoBtn = item.querySelector('.view-photo-btn');
+            if (viewPhotoBtn) {
+                viewPhotoBtn.addEventListener('click', (e) => {
+                    const imageData = e.currentTarget.getAttribute('data-image');
+                    viewerImage.src = imageData;
+                    imageViewerModal.classList.remove('hidden');
+                    imageViewerModal.classList.add('flex');
+                });
+            }
+        }
+
+        // --- Event Listeners Utama ---
+        
+        // Listener Form Submit
+        addJobForm.addEventListener('submit', (e) => {
+            e.preventDefault();
+            const jobType = document.getElementById('jobType').value; // MENDAPATKAN JENIS PEKERJAAN
+            const jobDetails = document.getElementById('jobDetails').value.trim(); // MENDAPATKAN DETAIL TAMBAHAN
+            
+            // Menggabungkan jenis dan detail untuk bidang deskripsi akhir
+            const finalDescription = jobType + (jobDetails ? ' - ' + jobDetails : '');
+
+            const licensePlate = document.getElementById('licensePlate').value.trim();
+            const vehicleType = document.getElementById('vehicleType').value;
+            const pic = document.getElementById('jobPIC').value.trim();
+            const imageDataUrl = capturedImageDataUrl;
+
+            // Memastikan semua bidang wajib terisi
+            if (jobType && pic && licensePlate && vehicleType) { // Memastikan jobType terisi
+                addJob(finalDescription, pic, imageDataUrl, licensePlate, vehicleType); // Kirim deskripsi gabungan
+            } else {
+                showCustomModal('Perhatian', 'Semua bidang wajib (Jenis Pekerjaan, Plat, Tipe, PIC) harus diisi.');
+            }
+        });
+
+        // Listener untuk tombol Buka Kamera
+        openCameraButton.addEventListener('click', startCamera);
+
+        // Listener untuk tombol Ambil Foto
+        captureButton.addEventListener('click', capturePhoto);
+
+        // Listener untuk tombol Tutup Kamera
+        closeCameraButton.addEventListener('click', closeCamera);
+
+        // Listener untuk tombol Hapus Foto dari Form
+        clearPhotoButton.addEventListener('click', clearCapturedPhoto);
+
+
+        // Inisialisasi aplikasi
+        initializeFirebase();
+
+    </script>
+</body>
+</html>
